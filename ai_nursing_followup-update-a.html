@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>智能AI心理护理管理系统 + 答辩助手</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    h1, h2 { color: #2F4F4F; }
+    input, textarea, button { margin: 5px 0; width: 100%; padding: 5px; }
+    .section { border: 1px solid #ccc; padding: 10px; margin-bottom: 20px; border-radius: 8px; }
+    #recordsTable { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    #recordsTable th, #recordsTable td { border: 1px solid #ccc; padding: 5px; text-align: center; vertical-align: top; }
+    #demoStep { margin-top: 10px; background: #f0f8ff; padding: 10px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<h1>智能AI心理护理管理系统 + 答辩助手</h1>
+
+<div class="section">
+<h2>患者基本信息</h2>
+<input id="patientName" placeholder="患者姓名">
+<input id="visitDate" type="date">
+</div>
+
+<div class="section">
+<h2>护理随访输入</h2>
+<textarea id="inputText" rows="4" placeholder="输入患者近期情绪、睡眠、PHQ9评分等信息"></textarea>
+<button onclick="startVoice()">语音输入</button>
+</div>
+
+<div class="section">
+<h2>AI生成护理记录</h2>
+<button onclick="generateRecord()">生成智能护理记录</button>
+<div id="aiRecord" style="white-space: pre-wrap; margin-top: 10px; background: #f8f8f8; padding: 10px;"></div>
+</div>
+
+<div class="section">
+<h2>风险趋势 & 历史记录</h2>
+<canvas id="myChart" height="200"></canvas>
+<table id="recordsTable">
+    <thead>
+        <tr>
+            <th>日期</th>
+            <th>PHQ9</th>
+            <th>风险等级</th>
+            <th>护理记录</th>
+        </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+</div>
+
+<div class="section">
+<h2>答辩演示助手</h2>
+<button onclick="nextDemoStep()">下一步演示</button>
+<div id="demoStep">点击“下一步演示”开始答辩流程提示</div>
+</div>
+
+<script>
+/* 模块1：语音输入 */
+function startVoice(){
+    const recognition = new webkitSpeechRecognition();
+    recognition.lang = 'zh-CN';
+    recognition.onresult = function(event){
+        let text = event.results[0][0].transcript;
+        document.getElementById('inputText').value = text;
+        alert("语音识别内容："+text);
+    }
+    recognition.start();
+}
+
+/* 模块2：生成智能AI护理记录 */
+function generateRecord(){
+    const name = document.getElementById('patientName').value || "患者";
+    const date = document.getElementById('visitDate').value || new Date().toISOString().split('T')[0];
+    const input = document.getElementById('inputText').value;
+
+    let phq9Match = input.match(/PHQ9\s*[:：]?\s*(\d+)/i);
+    let phq9 = phq9Match ? parseInt(phq9Match[1]) : Math.floor(Math.random()*20);
+
+    let risk = "低";
+    if(phq9 >= 15) risk = "高";
+    else if(phq9 >= 10) risk = "中";
+
+    let record = `【智能AI护理记录】\n患者姓名：${name}\n随访日期：${date}\n\n`;
+    record += `【输入信息】\n${input}\n\n`;
+    record += `【PHQ9评分】${phq9} 分\n`;
+    record += `【风险等级】${risk}\n\n`;
+
+    let advice = "";
+    if(risk === "高"){
+        advice += "⚠️ 护理建议：情绪明显低落，建立每日情绪观察表，必要时请心理医生介入。\n";
+        advice += "⚠️ 心理干预：放松训练，情绪表达训练，监控自伤风险。\n";
+        advice += "⚠️ 家属沟通：注意情绪变化，鼓励正向互动和陪伴。\n";
+    } else if(risk === "中"){
+        advice += "护理建议：规律作息，适度运动，关注情绪变化。\n";
+        advice += "心理干预：轻度认知行为指导。\n";
+        advice += "家属沟通：适度陪伴，鼓励表达。\n";
+    } else {
+        advice += "护理建议：继续观察，无需特别干预。\n";
+        advice += "心理干预：日常心理健康管理。\n";
+        advice += "家属沟通：常规关心即可。\n";
+    }
+
+    record += advice;
+
+    document.getElementById('aiRecord').innerText = record;
+
+    saveData({date: date, phq9: phq9, risk: risk, record: record});
+    drawChart();
+    loadRecords();
+}
+
+/* 模块3：本地数据库 */
+function saveData(data){
+    let history = JSON.parse(localStorage.getItem("records") || "[]");
+    history.push(data);
+    localStorage.setItem("records", JSON.stringify(history));
+}
+
+function loadRecords(){
+    let history = JSON.parse(localStorage.getItem("records") || "[]");
+    const tbody = document.querySelector('#recordsTable tbody');
+    tbody.innerHTML = "";
+    history.forEach(item=>{
+        let row = `<tr>
+            <td>${item.date}</td>
+            <td>${item.phq9}</td>
+            <td>${item.risk}</td>
+            <td style="text-align:left; white-space: pre-wrap;">${item.record}</td>
+        </tr>`;
+        tbody.innerHTML += row;
+    });
+}
+
+/* 模块4：趋势图 */
+function drawChart(){
+    let history = JSON.parse(localStorage.getItem("records") || "[]");
+    const labels = history.map(item=>item.date);
+    const data = history.map(item=>item.phq9);
+
+    const ctx = document.getElementById('myChart').getContext('2d');
+    if(window.chartInstance) window.chartInstance.destroy();
+
+    window.chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'PHQ9变化趋势',
+                data: data,
+                borderColor: 'rgb(54,162,235)',
+                backgroundColor: 'rgba(54,162,235,0.2)',
+                tension: 0.3,
+                fill: true
+            }]
+        },
+        options: { scales: { y: { beginAtZero: true, max: 27 } } }
+    });
+}
+
+/* 模块5：答辩演示助手 */
+let demoSteps = [
+    "步骤1：输入患者姓名和随访日期。",
+    "步骤2：点击语音输入，或者手动输入患者近期情绪、睡眠、PHQ9评分。",
+    "步骤3：点击“生成智能护理记录”，系统会显示AI护理建议和风险等级。",
+    "步骤4：查看历史记录表格，验证数据保存功能。",
+    "步骤5：观察PHQ9变化趋势图，展示风险趋势分析功能。",
+    "步骤6：总结演示：展示AI+数据分析+医疗应用的完整原型。"
+];
+let currentStep = 0;
+function nextDemoStep(){
+    if(currentStep < demoSteps.length){
+        document.getElementById('demoStep').innerText = demoSteps[currentStep];
+        currentStep++;
+    } else {
+        document.getElementById('demoStep').innerText = "演示完成，可重新刷新页面进行下一轮演示。";
+        currentStep = 0;
+    }
+}
+
+/* 页面加载时显示历史数据 */
+loadRecords();
+drawChart();
+</script>
+</body>
+</html>
